@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de Tráfego — Base de Registros</title>
+<style>
+  :root{
+    --bg:#0a1018; --card:#111b27; --card2:#152130; --line:#1f2f42;
+    --txt:#e8eef6; --mut:#8497ad; --dim:#5d7189;
+    --aprox:#38bdf8; --afast:#a78bfa; --alert:#ef4444; --ok:#22c55e; --warn:#f59e0b;
+    --accent:#2dd4bf;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 20% -10%,#13202f 0%,var(--bg) 55%) fixed;
+    color:var(--txt); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    padding:28px 26px 60px; min-height:100vh;
+  }
+  .wrap{max-width:1480px;margin:0 auto}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px;justify-content:space-between;margin-bottom:24px}
+  h1{font-size:23px;font-weight:650;letter-spacing:-.3px}
+  h1 span{color:var(--accent)}
+  .sub{color:var(--mut);font-size:13px;margin-top:6px;line-height:1.5}
+  .badges{display:flex;gap:8px;flex-wrap:wrap}
+  .badge{background:var(--card);border:1px solid var(--line);color:var(--mut);font-size:11.5px;
+    padding:6px 11px;border-radius:999px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .badge b{color:var(--txt);font-weight:600}
+
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:14px}
+  .kpi{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
+    border-radius:14px;padding:15px 16px 14px;position:relative;overflow:hidden}
+  .kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent);opacity:.85}
+  .kpi.k-alert:before{background:var(--alert)} .kpi.k-aprox:before{background:var(--aprox)}
+  .kpi.k-afast:before{background:var(--afast)} .kpi.k-warn:before{background:var(--warn)}
+  .kpi .lab{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--dim);font-weight:600}
+  .kpi .val{font-size:28px;font-weight:650;margin-top:7px;font-variant-numeric:tabular-nums;letter-spacing:-.8px}
+  .kpi .val small{font-size:13px;font-weight:500;color:var(--mut);letter-spacing:0;margin-left:3px}
+  .kpi .foot{font-size:11.5px;color:var(--mut);margin-top:5px}
+  .kpi .foot b{color:var(--txt);font-weight:600}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);
+    border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin:16px 0 18px}
+  .toolbar label{font-size:11.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;font-weight:600;margin-right:-4px}
+  select,input[type=search],button{font-family:inherit;font-size:13px;color:var(--txt);background:#0d1724;
+    border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none}
+  select:focus,input:focus{border-color:var(--accent)}
+  input[type=search]{min-width:190px}
+  button{cursor:pointer;transition:.15s}
+  button:hover{border-color:var(--accent);color:#fff}
+  .btn-ghost{background:transparent}
+  .spacer{flex:1}
+  .count-pill{font-size:12px;color:var(--mut);background:#0d1724;border:1px solid var(--line);
+    padding:6px 11px;border-radius:999px;font-variant-numeric:tabular-nums}
+  .count-pill b{color:var(--accent)}
+
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px 12px;min-width:0}
+  .card h2{font-size:13.5px;font-weight:620;letter-spacing:-.1px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .card h2 .tag{font-size:10.5px;font-weight:600;color:var(--dim);border:1px solid var(--line);
+    border-radius:5px;padding:2px 6px;text-transform:uppercase;letter-spacing:.5px}
+  .card p.cap{font-size:11.5px;color:var(--dim);margin:5px 0 10px;line-height:1.45}
+  .s8{grid-column:span 8}.s6{grid-column:span 6}.s4{grid-column:span 4}.s12{grid-column:span 12}
+  svg.chart{display:block;width:100%;height:auto;overflow:visible}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--mut);margin-top:8px}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+
+  #tip{position:fixed;pointer-events:none;background:#050b13;border:1px solid var(--line);
+    border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:var(--txt);
+    box-shadow:0 10px 30px rgba(0,0,0,.6);opacity:0;transition:opacity .1s;z-index:50;white-space:nowrap}
+  #tip b{color:var(--accent)}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+  thead th{position:sticky;top:0;background:var(--card2);text-align:left;font-size:11px;text-transform:uppercase;
+    letter-spacing:.6px;color:var(--dim);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+  thead th:hover{color:var(--txt)}
+  thead th .ar{color:var(--accent);margin-left:4px}
+  tbody td{padding:8px 10px;border-bottom:1px solid rgba(31,47,66,.55);white-space:nowrap}
+  tbody tr:hover{background:rgba(45,212,191,.05)}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+  .p-carro{background:rgba(56,189,248,.12);color:#7dd3fc}
+  .p-caminhao{background:rgba(245,158,11,.14);color:#fcd34d}
+  .p-onibus{background:rgba(167,139,250,.15);color:#c4b5fd}
+  .p-moto{background:rgba(148,163,184,.15);color:#cbd5e1}
+  .p-exc{background:rgba(239,68,68,.15);color:#fca5a5}
+  .p-ok{background:rgba(34,197,94,.13);color:#86efac}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  .scroller{max-height:430px;overflow:auto;margin-top:6px;border-radius:8px}
+
+  .cmp{width:100%;border-collapse:collapse;font-size:12.5px}
+  .cmp th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);font-weight:600;
+    text-align:right;padding:8px 10px;border-bottom:1px solid var(--line)}
+  .cmp th:first-child{text-align:left}
+  .cmp td{padding:9px 10px;border-bottom:1px solid rgba(31,47,66,.55);text-align:right;font-variant-numeric:tabular-nums}
+  .cmp td:first-child{text-align:left;color:var(--mut)}
+  .cmp tr:hover td{background:rgba(45,212,191,.04)}
+  .st{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px}
+  .st-ok{background:rgba(34,197,94,.13);color:#86efac}
+  .st-bad{background:rgba(239,68,68,.14);color:#fca5a5}
+  .st-mid{background:rgba(245,158,11,.14);color:#fcd34d}
+
+  .diag{display:flex;flex-direction:column;gap:11px}
+  .d{background:#0d1724;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:11px 13px}
+  .d.bad{border-left-color:var(--alert)} .d.mid{border-left-color:var(--warn)} .d.ok{border-left-color:var(--ok)}
+  .d .t{font-size:12.5px;font-weight:650;margin-bottom:4px}
+  .d .b{font-size:11.8px;color:var(--mut);line-height:1.55}
+  .d .b b{color:var(--txt);font-weight:600}
+  footer{color:var(--dim);font-size:11.5px;margin-top:22px;text-align:center;line-height:1.6}
+  .video-wrap{position:relative;background:#050b13;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+  .video-wrap video{display:block;width:100%;max-height:570px;object-fit:contain;background:#050b13}
+  .video-note{font-size:11px;color:var(--dim);margin-top:8px}
+
+  @media (max-width:1150px){
+    .kpis{grid-template-columns:repeat(3,1fr)}
+    .s8,.s6,.s4{grid-column:span 12}
+  }
+  @media (max-width:640px){
+    body{padding:18px 14px 40px}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .kpi .val{font-size:23px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Painel de Indicadores <span>· Monitoramento de Tráfego</span></h1>
+      <div class="sub">Base <code>trafego_detalhado.csv</code> — registros de cruzamento da linha de contagem<br>
+      Rodovia dupla, câmera elevada · processamento ~57 fps</div>
+    </div>
+    <div class="badges">
+      <div class="badge"><b>107</b> registros</div>
+      <div class="badge"><b>45,4 s</b> de janela</div>
+      <div class="badge">limite <b>80 km/h</b></div>
+      <div class="badge">IDs <b>2 – 123</b></div>
+    </div>
+  </header>
+
+  <section class="card s12" style="margin-bottom:14px">
+    <h2>Vídeo do monitoramento <span class="tag">loop automático</span></h2>
+    <p class="cap">Reprodução contínua do trecho analisado. O vídeo inicia automaticamente sem áudio e reinicia ao chegar ao fim.</p>
+    <div class="video-wrap">
+      <video id="videoMonitor" autoplay loop muted playsinline controls preload="auto">
+        <source src="./resultado_completo_web.mp4" type="video/mp4">
+        Seu navegador não suporta reprodução de vídeo HTML5.
+      </video>
+      <div id="videoErro" style="display:none;padding:40px 20px;text-align:center;color:var(--mut);font-size:13px;line-height:1.6">
+        Não foi possível carregar o vídeo.<br>
+        Confira se o arquivo <code>resultado_completo_web.mp4</code> está na <b>mesma pasta</b> deste <code>index.html</code>
+        e se o nome está idêntico (maiúsculas/minúsculas fazem diferença no GitHub Pages).
+      </div>
+    </div>
+    <div class="video-note">Arquivo: resultado_completo_web.mp4 · 46,5 s · 1600×828 · H.264 · sem faixa de áudio · use os controles para pausar ou navegar.</div>
+  </section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div class="toolbar">
+    <label>Tipo</label>
+    <select id="fTipo">
+      <option value="todos">Todos</option><option value="carro">Carro</option>
+      <option value="caminhao">Caminhão</option><option value="onibus">Ônibus</option><option value="moto">Moto</option>
+    </select>
+    <label>Sentido</label>
+    <select id="fSentido">
+      <option value="todos">Ambos</option><option value="aproximando">Aproximando</option><option value="afastando">Afastando</option>
+    </select>
+    <label>Status</label>
+    <select id="fAlerta">
+      <option value="todos">Todos</option><option value="sim">Somente excesso</option><option value="nao">Sem excesso</option>
+    </select>
+    <input type="search" id="fBusca" placeholder="Buscar ID…">
+    <button class="btn-ghost" id="fReset">Limpar</button>
+    <div class="spacer"></div>
+    <div class="count-pill" id="pillCount"></div>
+  </div>
+
+  <section class="grid">
+    <div class="card s8">
+      <h2>Velocidade ao longo da janela <span class="tag">tempo × km/h</span></h2>
+      <p class="cap">Cada ponto é um veículo no instante do cruzamento. Note as duas nuvens separadas por sentido — sem sobreposição.</p>
+      <div id="cScatter"></div>
+      <div class="legend">
+        <span><i style="background:var(--aprox)"></i>Aproximando</span>
+        <span><i style="background:var(--afast)"></i>Afastando</span>
+        <span><i style="background:transparent;border:2px solid var(--alert)"></i>Excesso (&gt;80 km/h)</span>
+      </div>
+    </div>
+
+    <div class="card s4">
+      <h2>Distribuição de velocidades</h2>
+      <p class="cap">Histograma empilhado por sentido, faixas de 10 km/h.</p>
+      <div id="cHist"></div>
+      <div class="legend"><span><i style="background:var(--aprox)"></i>Aproximando</span><span><i style="background:var(--afast)"></i>Afastando</span></div>
+    </div>
+
+    <div class="card s4">
+      <h2>Contagem acumulada</h2>
+      <p class="cap">Ritmo de chegada de veículos na linha virtual.</p>
+      <div id="cCum"></div>
+    </div>
+
+    <div class="card s4">
+      <h2>Fluxo por intervalo <span class="tag">veic/min</span></h2>
+      <p class="cap">Normalizado para veículos por minuto em janelas de 5 s.</p>
+      <div id="cFlux"></div>
+    </div>
+
+    <div class="card s4">
+      <h2>Composição da frota</h2>
+      <p class="cap">Classificação atribuída pelo detector.</p>
+      <div id="cTipos"></div>
+    </div>
+
+    <div class="card s8">
+      <h2>Confronto: base de registros × painel do vídeo</h2>
+      <p class="cap">Valores da base completa comparados ao que o sistema exibia na tela ao final do trecho.</p>
+      <table class="cmp" id="cmp"></table>
+    </div>
+
+    <div class="card s4">
+      <h2>Diagnóstico rápido</h2>
+      <p class="cap">Leitura dos números acima.</p>
+      <div class="diag">
+        <div class="d ok">
+          <div class="t">Contagem: confere exatamente</div>
+          <div class="b">Total <b>107</b>, carros <b>102</b>, caminhões <b>4</b>, ônibus <b>1</b>, aproximando <b>44</b> e afastando <b>63</b> batem um a um com o painel do vídeo. A detecção e a contagem estão corretas.</div>
+        </div>
+        <div class="d bad">
+          <div class="t">Velocidade: não confere</div>
+          <div class="b">A base traz média de <b>99,6 km/h</b> e máxima de <b>203,0 km/h</b>; o vídeo exibia <b>162,9</b> e <b>247,8</b>. São medições diferentes do mesmo veículo — o painel usa a leitura instantânea, a base grava a velocidade no cruzamento.</div>
+        </div>
+        <div class="d bad">
+          <div class="t">Alertas: não conferem</div>
+          <div class="b">Base: <b>46</b> veículos em excesso (43%). Vídeo: <b>115</b> alertas — mais alertas do que veículos. O contador da tela dispara repetidamente para o mesmo veículo.</div>
+        </div>
+        <div class="d mid">
+          <div class="t">Viés de calibração por sentido</div>
+          <div class="b">Aproximando: <b>100%</b> acima de 80 km/h, média 156,9. Afastando: <b>3%</b>, média 59,5. Razão de <b>2,6×</b> entre os sentidos — assinatura de escala pixels→metro errada em uma das mãos.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card s12">
+      <h2>Registros detalhados <span class="tag" id="tagRows"></span></h2>
+      <p class="cap">Clique nos cabeçalhos para ordenar. Os filtros acima afetam também os indicadores e os gráficos.</p>
+      <div class="scroller"><table id="tbl">
+        <thead><tr>
+          <th data-k="id">ID<span class="ar"></span></th>
+          <th data-k="tipo">Tipo<span class="ar"></span></th>
+          <th data-k="sentido">Sentido<span class="ar"></span></th>
+          <th data-k="tempo_s">Tempo (s)<span class="ar"></span></th>
+          <th data-k="frame">Frame<span class="ar"></span></th>
+          <th data-k="velocidade_kmh">Velocidade (km/h)<span class="ar"></span></th>
+          <th data-k="excesso_velocidade">Status<span class="ar"></span></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <footer>Fonte: <code>trafego_detalhado.csv</code> · 107 registros · janela de 45,41 s · frame 18 a 2.585 (≈56,9 fps)<br>
+  Painel estático, sem dependências externas — os filtros recalculam todos os indicadores no navegador.</footer>
+</div>
+<div id="tip"></div>
+
+<script>
+const DATA = [{"id":7,"tipo":"caminhao","sentido":"aproximando","frame":18,"tempo_s":0.32,"velocidade_kmh":101.7,"excesso_velocidade":true},{"id":3,"tipo":"carro","sentido":"aproximando","frame":87,"tempo_s":1.53,"velocidade_kmh":108.2,"excesso_velocidade":true},{"id":2,"tipo":"carro","sentido":"afastando","frame":89,"tempo_s":1.56,"velocidade_kmh":35.8,"excesso_velocidade":false},{"id":11,"tipo":"carro","sentido":"afastando","frame":106,"tempo_s":1.86,"velocidade_kmh":59.2,"excesso_velocidade":false},{"id":12,"tipo":"carro","sentido":"afastando","frame":170,"tempo_s":2.99,"velocidade_kmh":46.9,"excesso_velocidade":false},{"id":14,"tipo":"carro","sentido":"aproximando","frame":179,"tempo_s":3.14,"velocidade_kmh":140.6,"excesso_velocidade":true},{"id":15,"tipo":"carro","sentido":"afastando","frame":196,"tempo_s":3.44,"velocidade_kmh":62.7,"excesso_velocidade":false},{"id":13,"tipo":"carro","sentido":"aproximando","frame":207,"tempo_s":3.64,"velocidade_kmh":125.8,"excesso_velocidade":true},{"id":16,"tipo":"carro","sentido":"afastando","frame":237,"tempo_s":4.16,"velocidade_kmh":45.1,"excesso_velocidade":false},{"id":17,"tipo":"carro","sentido":"aproximando","frame":242,"tempo_s":4.25,"velocidade_kmh":163.9,"excesso_velocidade":true},{"id":18,"tipo":"carro","sentido":"afastando","frame":272,"tempo_s":4.78,"velocidade_kmh":57.3,"excesso_velocidade":false},{"id":19,"tipo":"carro","sentido":"aproximando","frame":291,"tempo_s":5.11,"velocidade_kmh":162.8,"excesso_velocidade":true},{"id":20,"tipo":"carro","sentido":"afastando","frame":295,"tempo_s":5.18,"velocidade_kmh":58.8,"excesso_velocidade":false},{"id":21,"tipo":"carro","sentido":"afastando","frame":344,"tempo_s":6.04,"velocidade_kmh":44.8,"excesso_velocidade":false},{"id":24,"tipo":"carro","sentido":"aproximando","frame":344,"tempo_s":6.04,"velocidade_kmh":124.6,"excesso_velocidade":true},{"id":27,"tipo":"carro","sentido":"afastando","frame":407,"tempo_s":7.15,"velocidade_kmh":58.6,"excesso_velocidade":false},{"id":28,"tipo":"carro","sentido":"afastando","frame":410,"tempo_s":7.2,"velocidade_kmh":59.9,"excesso_velocidade":false},{"id":23,"tipo":"carro","sentido":"aproximando","frame":447,"tempo_s":7.85,"velocidade_kmh":158.4,"excesso_velocidade":true},{"id":22,"tipo":"carro","sentido":"aproximando","frame":452,"tempo_s":7.94,"velocidade_kmh":165.8,"excesso_velocidade":true},{"id":29,"tipo":"carro","sentido":"afastando","frame":464,"tempo_s":8.15,"velocidade_kmh":45.0,"excesso_velocidade":false},{"id":30,"tipo":"carro","sentido":"aproximando","frame":469,"tempo_s":8.24,"velocidade_kmh":127.5,"excesso_velocidade":true},{"id":32,"tipo":"carro","sentido":"afastando","frame":532,"tempo_s":9.35,"velocidade_kmh":65.3,"excesso_velocidade":false},{"id":33,"tipo":"carro","sentido":"aproximando","frame":549,"tempo_s":9.64,"velocidade_kmh":184.6,"excesso_velocidade":true},{"id":35,"tipo":"carro","sentido":"afastando","frame":557,"tempo_s":9.78,"velocidade_kmh":53.9,"excesso_velocidade":false},{"id":31,"tipo":"carro","sentido":"aproximando","frame":583,"tempo_s":10.24,"velocidade_kmh":163.8,"excesso_velocidade":true},{"id":34,"tipo":"carro","sentido":"afastando","frame":593,"tempo_s":10.42,"velocidade_kmh":46.8,"excesso_velocidade":false},{"id":36,"tipo":"carro","sentido":"aproximando","frame":617,"tempo_s":10.84,"velocidade_kmh":167.5,"excesso_velocidade":true},{"id":37,"tipo":"carro","sentido":"afastando","frame":640,"tempo_s":11.24,"velocidade_kmh":56.1,"excesso_velocidade":false},{"id":38,"tipo":"carro","sentido":"afastando","frame":663,"tempo_s":11.65,"velocidade_kmh":49.6,"excesso_velocidade":false},{"id":39,"tipo":"carro","sentido":"afastando","frame":704,"tempo_s":12.37,"velocidade_kmh":47.7,"excesso_velocidade":false},{"id":41,"tipo":"carro","sentido":"aproximando","frame":709,"tempo_s":12.45,"velocidade_kmh":162.7,"excesso_velocidade":true},{"id":40,"tipo":"carro","sentido":"afastando","frame":740,"tempo_s":13.0,"velocidade_kmh":56.9,"excesso_velocidade":false},{"id":43,"tipo":"carro","sentido":"afastando","frame":790,"tempo_s":13.88,"velocidade_kmh":44.8,"excesso_velocidade":false},{"id":44,"tipo":"carro","sentido":"afastando","frame":807,"tempo_s":14.18,"velocidade_kmh":56.0,"excesso_velocidade":false},{"id":45,"tipo":"carro","sentido":"afastando","frame":870,"tempo_s":15.28,"velocidade_kmh":52.8,"excesso_velocidade":false},{"id":46,"tipo":"carro","sentido":"afastando","frame":903,"tempo_s":15.86,"velocidade_kmh":46.6,"excesso_velocidade":false},{"id":47,"tipo":"carro","sentido":"aproximando","frame":922,"tempo_s":16.2,"velocidade_kmh":180.4,"excesso_velocidade":true},{"id":48,"tipo":"carro","sentido":"afastando","frame":984,"tempo_s":17.29,"velocidade_kmh":53.2,"excesso_velocidade":false},{"id":52,"tipo":"carro","sentido":"aproximando","frame":1016,"tempo_s":17.85,"velocidade_kmh":157.4,"excesso_velocidade":true},{"id":49,"tipo":"carro","sentido":"afastando","frame":1025,"tempo_s":18.01,"velocidade_kmh":44.7,"excesso_velocidade":false},{"id":51,"tipo":"carro","sentido":"afastando","frame":1033,"tempo_s":18.15,"velocidade_kmh":57.4,"excesso_velocidade":false},{"id":54,"tipo":"carro","sentido":"aproximando","frame":1048,"tempo_s":18.41,"velocidade_kmh":165.8,"excesso_velocidade":true},{"id":55,"tipo":"carro","sentido":"aproximando","frame":1071,"tempo_s":18.81,"velocidade_kmh":139.4,"excesso_velocidade":true},{"id":53,"tipo":"carro","sentido":"afastando","frame":1101,"tempo_s":19.34,"velocidade_kmh":44.0,"excesso_velocidade":false},{"id":58,"tipo":"carro","sentido":"aproximando","frame":1115,"tempo_s":19.59,"velocidade_kmh":165.8,"excesso_velocidade":true},{"id":56,"tipo":"carro","sentido":"afastando","frame":1122,"tempo_s":19.71,"velocidade_kmh":57.0,"excesso_velocidade":false},{"id":59,"tipo":"carro","sentido":"aproximando","frame":1124,"tempo_s":19.74,"velocidade_kmh":150.8,"excesso_velocidade":true},{"id":57,"tipo":"caminhao","sentido":"afastando","frame":1149,"tempo_s":20.18,"velocidade_kmh":52.8,"excesso_velocidade":false},{"id":60,"tipo":"carro","sentido":"afastando","frame":1209,"tempo_s":21.24,"velocidade_kmh":45.9,"excesso_velocidade":false},{"id":63,"tipo":"carro","sentido":"aproximando","frame":1232,"tempo_s":21.64,"velocidade_kmh":159.9,"excesso_velocidade":true},{"id":61,"tipo":"carro","sentido":"afastando","frame":1237,"tempo_s":21.73,"velocidade_kmh":55.6,"excesso_velocidade":false},{"id":62,"tipo":"carro","sentido":"afastando","frame":1243,"tempo_s":21.84,"velocidade_kmh":59.8,"excesso_velocidade":false},{"id":67,"tipo":"carro","sentido":"aproximando","frame":1318,"tempo_s":23.15,"velocidade_kmh":136.8,"excesso_velocidade":true},{"id":64,"tipo":"carro","sentido":"afastando","frame":1325,"tempo_s":23.28,"velocidade_kmh":53.7,"excesso_velocidade":false},{"id":65,"tipo":"carro","sentido":"afastando","frame":1337,"tempo_s":23.49,"velocidade_kmh":63.7,"excesso_velocidade":false},{"id":66,"tipo":"carro","sentido":"afastando","frame":1343,"tempo_s":23.59,"velocidade_kmh":60.2,"excesso_velocidade":false},{"id":68,"tipo":"carro","sentido":"aproximando","frame":1384,"tempo_s":24.31,"velocidade_kmh":162.0,"excesso_velocidade":true},{"id":69,"tipo":"carro","sentido":"afastando","frame":1414,"tempo_s":24.84,"velocidade_kmh":59.6,"excesso_velocidade":false},{"id":70,"tipo":"carro","sentido":"afastando","frame":1421,"tempo_s":24.96,"velocidade_kmh":66.9,"excesso_velocidade":false},{"id":71,"tipo":"carro","sentido":"afastando","frame":1422,"tempo_s":24.98,"velocidade_kmh":68.7,"excesso_velocidade":false},{"id":75,"tipo":"carro","sentido":"aproximando","frame":1448,"tempo_s":25.44,"velocidade_kmh":169.2,"excesso_velocidade":true},{"id":74,"tipo":"carro","sentido":"aproximando","frame":1492,"tempo_s":26.21,"velocidade_kmh":199.1,"excesso_velocidade":true},{"id":77,"tipo":"carro","sentido":"aproximando","frame":1501,"tempo_s":26.37,"velocidade_kmh":158.9,"excesso_velocidade":true},{"id":76,"tipo":"carro","sentido":"aproximando","frame":1505,"tempo_s":26.44,"velocidade_kmh":148.5,"excesso_velocidade":true},{"id":78,"tipo":"carro","sentido":"afastando","frame":1532,"tempo_s":26.91,"velocidade_kmh":58.3,"excesso_velocidade":false},{"id":79,"tipo":"carro","sentido":"afastando","frame":1560,"tempo_s":27.4,"velocidade_kmh":68.5,"excesso_velocidade":false},{"id":81,"tipo":"carro","sentido":"aproximando","frame":1574,"tempo_s":27.65,"velocidade_kmh":171.7,"excesso_velocidade":true},{"id":82,"tipo":"carro","sentido":"afastando","frame":1619,"tempo_s":28.44,"velocidade_kmh":60.5,"excesso_velocidade":false},{"id":83,"tipo":"carro","sentido":"afastando","frame":1634,"tempo_s":28.7,"velocidade_kmh":70.3,"excesso_velocidade":false},{"id":84,"tipo":"carro","sentido":"afastando","frame":1640,"tempo_s":28.81,"velocidade_kmh":63.4,"excesso_velocidade":false},{"id":80,"tipo":"carro","sentido":"aproximando","frame":1657,"tempo_s":29.11,"velocidade_kmh":203.0,"excesso_velocidade":true},{"id":87,"tipo":"carro","sentido":"aproximando","frame":1665,"tempo_s":29.25,"velocidade_kmh":154.3,"excesso_velocidade":true},{"id":88,"tipo":"carro","sentido":"afastando","frame":1697,"tempo_s":29.81,"velocidade_kmh":65.2,"excesso_velocidade":false},{"id":90,"tipo":"carro","sentido":"aproximando","frame":1701,"tempo_s":29.88,"velocidade_kmh":135.1,"excesso_velocidade":true},{"id":85,"tipo":"carro","sentido":"aproximando","frame":1703,"tempo_s":29.92,"velocidade_kmh":157.2,"excesso_velocidade":true},{"id":91,"tipo":"carro","sentido":"afastando","frame":1762,"tempo_s":30.95,"velocidade_kmh":70.0,"excesso_velocidade":false},{"id":92,"tipo":"carro","sentido":"aproximando","frame":1785,"tempo_s":31.36,"velocidade_kmh":122.8,"excesso_velocidade":true},{"id":93,"tipo":"onibus","sentido":"afastando","frame":1824,"tempo_s":32.04,"velocidade_kmh":64.3,"excesso_velocidade":false},{"id":94,"tipo":"carro","sentido":"aproximando","frame":1865,"tempo_s":32.76,"velocidade_kmh":181.6,"excesso_velocidade":true},{"id":95,"tipo":"carro","sentido":"afastando","frame":1877,"tempo_s":32.97,"velocidade_kmh":66.7,"excesso_velocidade":false},{"id":96,"tipo":"carro","sentido":"afastando","frame":1928,"tempo_s":33.87,"velocidade_kmh":62.7,"excesso_velocidade":false},{"id":97,"tipo":"carro","sentido":"afastando","frame":1933,"tempo_s":33.96,"velocidade_kmh":64.1,"excesso_velocidade":false},{"id":98,"tipo":"carro","sentido":"aproximando","frame":2010,"tempo_s":35.31,"velocidade_kmh":168.5,"excesso_velocidade":true},{"id":99,"tipo":"carro","sentido":"afastando","frame":2031,"tempo_s":35.68,"velocidade_kmh":67.3,"excesso_velocidade":false},{"id":100,"tipo":"carro","sentido":"afastando","frame":2057,"tempo_s":36.13,"velocidade_kmh":62.1,"excesso_velocidade":false},{"id":101,"tipo":"caminhao","sentido":"afastando","frame":2067,"tempo_s":36.31,"velocidade_kmh":68.2,"excesso_velocidade":false},{"id":104,"tipo":"carro","sentido":"afastando","frame":2178,"tempo_s":38.26,"velocidade_kmh":53.5,"excesso_velocidade":false},{"id":105,"tipo":"carro","sentido":"afastando","frame":2178,"tempo_s":38.26,"velocidade_kmh":63.7,"excesso_velocidade":false},{"id":103,"tipo":"carro","sentido":"aproximando","frame":2191,"tempo_s":38.49,"velocidade_kmh":146.5,"excesso_velocidade":true},{"id":107,"tipo":"carro","sentido":"aproximando","frame":2206,"tempo_s":38.75,"velocidade_kmh":177.0,"excesso_velocidade":true},{"id":106,"tipo":"carro","sentido":"afastando","frame":2214,"tempo_s":38.89,"velocidade_kmh":59.3,"excesso_velocidade":false},{"id":108,"tipo":"carro","sentido":"aproximando","frame":2288,"tempo_s":40.19,"velocidade_kmh":153.1,"excesso_velocidade":true},{"id":110,"tipo":"carro","sentido":"afastando","frame":2315,"tempo_s":40.67,"velocidade_kmh":59.5,"excesso_velocidade":false},{"id":111,"tipo":"carro","sentido":"aproximando","frame":2320,"tempo_s":40.75,"velocidade_kmh":185.4,"excesso_velocidade":true},{"id":113,"tipo":"carro","sentido":"afastando","frame":2373,"tempo_s":41.69,"velocidade_kmh":71.4,"excesso_velocidade":false},{"id":109,"tipo":"carro","sentido":"aproximando","frame":2386,"tempo_s":41.91,"velocidade_kmh":125.5,"excesso_velocidade":true},{"id":116,"tipo":"carro","sentido":"afastando","frame":2388,"tempo_s":41.95,"velocidade_kmh":74.1,"excesso_velocidade":false},{"id":115,"tipo":"carro","sentido":"afastando","frame":2396,"tempo_s":42.09,"velocidade_kmh":66.3,"excesso_velocidade":false},{"id":114,"tipo":"carro","sentido":"aproximando","frame":2442,"tempo_s":42.9,"velocidade_kmh":147.0,"excesso_velocidade":true},{"id":119,"tipo":"carro","sentido":"afastando","frame":2454,"tempo_s":43.11,"velocidade_kmh":77.0,"excesso_velocidade":false},{"id":121,"tipo":"carro","sentido":"afastando","frame":2486,"tempo_s":43.67,"velocidade_kmh":86.6,"excesso_velocidade":true},{"id":120,"tipo":"carro","sentido":"afastando","frame":2504,"tempo_s":43.99,"velocidade_kmh":75.8,"excesso_velocidade":false},{"id":112,"tipo":"caminhao","sentido":"aproximando","frame":2505,"tempo_s":44.0,"velocidade_kmh":202.9,"excesso_velocidade":true},{"id":118,"tipo":"carro","sentido":"aproximando","frame":2512,"tempo_s":44.13,"velocidade_kmh":157.3,"excesso_velocidade":true},{"id":122,"tipo":"carro","sentido":"afastando","frame":2560,"tempo_s":44.97,"velocidade_kmh":75.4,"excesso_velocidade":false},{"id":117,"tipo":"carro","sentido":"aproximando","frame":2566,"tempo_s":45.08,"velocidade_kmh":164.2,"excesso_velocidade":true},{"id":123,"tipo":"carro","sentido":"afastando","frame":2585,"tempo_s":45.41,"velocidade_kmh":82.3,"excesso_velocidade":true}];
+const VIDEO = {total:107, carro:102, moto:0, onibus:1, caminhao:4, aprox:44, afast:63, fluxo:139.6, media:162.9, max:247.8, alertas:115};
+const NS="http://www.w3.org/2000/svg";
+const C={aprox:"#38bdf8",afast:"#a78bfa",alert:"#ef4444",ok:"#22c55e",warn:"#f59e0b",grid:"#1b2a3c",axis:"#5d7189",txt:"#8497ad"};
+
+const nf1=v=>v.toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1});
+const nf0=v=>v.toLocaleString("pt-BR",{maximumFractionDigits:0});
+const state={tipo:"todos",sentido:"todos",alerta:"todos",busca:"",k:"tempo_s",dir:1};
+
+function filtrado(){
+  return DATA.filter(r=>
+    (state.tipo==="todos"||r.tipo===state.tipo) &&
+    (state.sentido==="todos"||r.sentido===state.sentido) &&
+    (state.alerta==="todos"||(state.alerta==="sim")===!!r.excesso_velocidade) &&
+    (state.busca===""||String(r.id).includes(state.busca))
+  ).sort((a,b)=> a[state.k]>b[state.k]?state.dir:(a[state.k]<b[state.k]?-state.dir:0));
+}
+function stats(rows){
+  const n=rows.length;
+  if(!n) return {n:0,media:0,max:0,min:0,mediana:0,exc:0,aprox:0,afast:0,dur:0};
+  const v=rows.map(r=>r.velocidade_kmh);
+  const dur=Math.max(...rows.map(r=>r.tempo_s))||1;
+  return {
+    n, media:v.reduce((a,b)=>a+b,0)/n, max:Math.max(...v), min:Math.min(...v),
+    mediana:v.slice().sort((a,b)=>a-b)[Math.floor(n/2)],
+    exc:rows.filter(r=>r.excesso_velocidade).length,
+    aprox:rows.filter(r=>r.sentido==="aproximando").length,
+    afast:rows.filter(r=>r.sentido==="afastando").length,
+    dur
+  };
+}
+const SVG=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+
+function frame(host,opt={}){
+  host.innerHTML="";
+  const W=opt.w||700,H=opt.h||280,m={t:18,r:16,b:34,l:48};
+  const svg=SVG("svg",{viewBox:`0 0 ${W} ${H}`,class:"chart",preserveAspectRatio:"xMidYMid meet"},host);
+  const g=SVG("g",{transform:`translate(${m.l},${m.t})`},svg);
+  return {svg,g,W,H,m,iw:W-m.l-m.r,ih:H-m.t-m.b};
+}
+function niceStep(range,target){
+  const raw=range/target, p=Math.pow(10,Math.floor(Math.log10(raw))), n=raw/p;
+  const m = n<=1?1 : n<=2?2 : n<=2.5?2.5 : n<=5?5 : 10;
+  return m*p;
+}
+function axisTicks(min,max,target){
+  const step=niceStep(max-min,target), out=[];
+  for(let v=Math.ceil(min/step)*step; v<=max+1e-9; v+=step) out.push(+v.toFixed(6));
+  return out;
+}
+function axes(f,xd,yd,xlab,ylab,xtarget=6,ytarget=5){
+  const {g,iw,ih}=f;
+  const sx=v=>(v-xd[0])/(xd[1]-xd[0])*iw, sy=v=>ih-(v-yd[0])/(yd[1]-yd[0])*ih;
+  axisTicks(yd[0],yd[1],ytarget).forEach(v=>{
+    const y=sy(v);
+    SVG("line",{x1:0,x2:iw,y1:y,y2:y,stroke:C.grid,"stroke-width":1},g);
+    const t=SVG("text",{x:-10,y:y+4,"text-anchor":"end","font-size":10.5,fill:C.axis},g);t.textContent=ylab(v);
+  });
+  axisTicks(xd[0],xd[1],xtarget).forEach(v=>{
+    const x=sx(v);
+    SVG("line",{x1:x,x2:x,y1:0,y2:ih,stroke:C.grid,"stroke-width":1,"stroke-dasharray":"2 4",opacity:.5},g);
+    const t=SVG("text",{x:x,y:ih+17,"text-anchor":"middle","font-size":10.5,fill:C.axis},g);t.textContent=xlab(v);
+  });
+  SVG("line",{x1:0,x2:iw,y1:ih,y2:ih,stroke:"#2a3d54","stroke-width":1},g);
+  return {sx,sy};
+}
+const tip=document.getElementById("tip");
+function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+14,window.innerWidth-190)+"px";tip.style.top=(e.clientY-10)+"px";}
+function hideTip(){tip.style.opacity=0;}
+
+/* ---------- KPIs ---------- */
+function kpis(rows){
+  const s=stats(rows), box=document.getElementById("kpis");
+  const fluxo=s.n? s.n/s.dur*60 : 0;
+  const pct=s.n? s.exc/s.n*100:0;
+  const card=(cls,lab,val,unit,foot)=>{if(val==="—")unit="";return `<div class="kpi ${cls}"><div class="lab">${lab}</div>
+    <div class="val">${val}${unit?`<small>${unit}</small>`:""}</div><div class="foot">${foot}</div></div>`;};
+  box.innerHTML =
+    card("", "Total contados", s.n?nf0(s.n):"—", "", `em <b>${nf1(s.dur)} s</b> de janela`) +
+    card("", "Fluxo", s.n?nf0(fluxo):"—", "veic/min", `≈ <b>${s.n?nf0(fluxo*60):0}</b> veic/h`) +
+    card("k-warn", "Velocidade média", s.n?nf1(s.media):"—", "km/h", `mediana <b>${s.n?nf1(s.mediana):"—"}</b> km/h`) +
+    card("", "Velocidade máxima", s.n?nf1(s.max):"—", "km/h", `mínima <b>${s.n?nf1(s.min):"—"}</b> km/h`) +
+    card("k-alert", "Excesso (&gt;80)", s.n?nf0(s.exc):"—", "", `<b>${nf1(pct)}%</b> da amostra`) +
+    card("k-aprox", "Aprox. / Afast.", s.n?`${s.aprox}/${s.afast}`:"—", "", `partição <b>${nf1(s.n?(s.aprox/s.n*100):0)}%</b> / ${nf1(s.n?(s.afast/s.n*100):0)}%`);
+  document.getElementById("pillCount").innerHTML = `<b>${s.n}</b> de ${DATA.length} registros`;
+  document.getElementById("tagRows").textContent = `${s.n} linha${s.n===1?"":"s"}`;
+}
+
+/* ---------- Scatter ---------- */
+function scatter(rows){
+  const host=document.getElementById("cScatter");
+  const f=frame(host,{w:820,h:300});
+  const tmax=Math.max(46,...rows.map(r=>r.tempo_s));
+  const vmax=Math.ceil(Math.max(210,...rows.map(r=>r.velocidade_kmh))/50)*50;
+  const {sx:X,sy:Y}=axes(f,[0,Math.ceil(tmax)],[0,vmax],v=>nf0(v)+" s",v=>nf0(v),6,5);
+  // faixa de excesso
+  SVG("rect",{x:0,y:0,width:f.iw,height:Y(80),fill:C.alert,opacity:.055},f.g);
+  SVG("line",{x1:0,x2:f.iw,y1:Y(80),y2:Y(80),stroke:C.warn,"stroke-width":1.2,"stroke-dasharray":"5 4"},f.g);
+  const lt=SVG("text",{x:6,y:Y(80)-7,"font-size":10.5,fill:C.warn},f.g);
+  lt.textContent="limite 80 km/h — acima desta linha = alerta";
+  rows.forEach(r=>{
+    const c=SVG("circle",{cx:X(r.tempo_s),cy:Y(r.velocidade_kmh),r:r.excesso_velocidade?4.6:4,
+      fill:r.sentido==="aproximando"?C.aprox:C.afast,opacity:.9,
+      stroke:r.excesso_velocidade?C.alert:"none","stroke-width":2},f.g);
+    c.style.cursor="pointer";
+    c.addEventListener("mouseenter",e=>showTip(e,`<b>ID ${r.id}</b> · ${r.tipo}<br>${r.sentido} · ${nf1(r.velocidade_kmh)} km/h<br>t = ${nf1(r.tempo_s)} s · frame ${r.frame}`));
+    c.addEventListener("mouseleave",hideTip);
+  });
+}
+
+/* ---------- Histograma ---------- */
+function hist(rows){
+  const host=document.getElementById("cHist");
+  const f=frame(host,{w:420,h:280});
+  const B=10,b0=20,b1=220,nb=(b1-b0)/B;
+  const bins=Array.from({length:nb},()=>({a:0,f:0}));
+  rows.forEach(r=>{const i=Math.min(nb-1,Math.max(0,Math.floor((r.velocidade_kmh-b0)/B)));
+    r.sentido==="aproximando"?bins[i].a++:bins[i].f++;});
+  const ymax=Math.max(1,...bins.map(b=>b.a+b.f));
+  const {sx}=axes(f,[b0,b1],[0,ymax],v=>nf0(v),v=>nf0(v),5,4);
+  const bw=f.iw/nb;
+  bins.forEach((b,i)=>{
+    const x=i*bw, tot=b.a+b.f; if(!tot) return;
+    const ha=b.a/ymax*f.ih, hf=b.f/ymax*f.ih;
+    if(b.f) SVG("rect",{x:x+1,y:f.ih-hf,width:bw-2,height:hf,fill:C.afast,rx:2},f.g);
+    if(b.a) SVG("rect",{x:x+1,y:f.ih-hf-ha,width:bw-2,height:ha,fill:C.aprox,rx:2},f.g);
+    const t=SVG("text",{x:x+bw/2,y:f.ih-(ha+hf)-4,"text-anchor":"middle","font-size":10,fill:C.txt},f.g);
+    t.textContent=tot;
+    const g=SVG("rect",{x:x,y:0,width:bw,height:f.ih,fill:"transparent"},f.g);
+    g.addEventListener("mouseenter",e=>showTip(e,`${b0+i*B}–${b0+(i+1)*B} km/h<br><b>${tot}</b> veíc. · aprox ${b.a} / afast ${b.f}`));
+    g.addEventListener("mouseleave",hideTip);
+  });
+  const x80=sx(80);
+  SVG("line",{x1:x80,x2:x80,y1:0,y2:f.ih,stroke:C.warn,"stroke-width":1.2,"stroke-dasharray":"5 4"},f.g);
+  const l80=SVG("text",{x:x80+4,y:11,"font-size":10,fill:C.warn},f.g);l80.textContent="80";
+}
+
+/* ---------- Acumulado ---------- */
+function cumulative(rows){
+  const host=document.getElementById("cCum");
+  const f=frame(host,{w:420,h:280});
+  if(!rows.length){empty(f);return;}
+  const tmax=Math.max(46,...rows.map(r=>r.tempo_s));
+  const {sx:X,sy:Y}=axes(f,[0,Math.ceil(tmax)],[0,rows.length],v=>nf0(v)+" s",v=>nf0(v),4,4);
+  const serie=sent=>rows.filter(r=>r.sentido===sent).sort((a,b)=>a.tempo_s-b.tempo_s);
+  const draw=(arr,color,w)=>{
+    let d="",c=0;
+    arr.forEach(r=>{c++;const x=X(r.tempo_s),y=Y(c);d+=(d===""?`M0,${Y(0)} L${x},${Y(0)} `:"")+`L${x},${y} `;});
+    d+=`L${f.iw},${Y(c)}`;
+    SVG("path",{d,fill:"none",stroke:color,"stroke-width":w,"stroke-linejoin":"round"},f.g);
+  };
+  draw(rows.slice().sort((a,b)=>a.tempo_s-b.tempo_s),"#e8eef6",2);
+  draw(serie("aproximando"),C.aprox,1.6);
+  draw(serie("afastando"),C.afast,1.6);
+}
+
+/* ---------- Fluxo ---------- */
+function fluxo(rows){
+  const host=document.getElementById("cFlux");
+  const f=frame(host,{w:420,h:280});
+  if(!rows.length){empty(f);return;}
+  const W=5, tmax=Math.max(45,...rows.map(r=>r.tempo_s));
+  const nb=Math.ceil(tmax/W), bins=Array(nb).fill(0);
+  rows.forEach(r=>bins[Math.min(nb-1,Math.floor(r.tempo_s/W))]++);
+  const vals=bins.map(n=>n*60/W);
+  const ymax=Math.max(60,...vals)*1.12;
+  const {sy:Y}=axes(f,[0,tmax],[0,ymax],v=>nf0(v)+" s",v=>nf0(v),4,5);
+  const bw=f.iw/nb;
+  vals.forEach((v,i)=>{
+    const h=f.ih-Y(v), x=i*bw;
+    const r=SVG("rect",{x:x+bw*.15,y:Y(v),width:bw*.7,height:Math.max(h,1),fill:"#2dd4bf",opacity:.7,rx:3},f.g);
+    r.addEventListener("mouseenter",e=>showTip(e,`${i*W}–${(i+1)*W} s<br><b>${nf0(v)}</b> veic/min`));
+    r.addEventListener("mouseleave",hideTip);
+  });
+  const media=rows.length/tmax*60;
+  const ym=Y(media);
+  SVG("line",{x1:0,x2:f.iw,y1:ym,y2:ym,stroke:C.warn,"stroke-width":1.1,"stroke-dasharray":"4 4"},f.g);
+  const lbl=`média ${nf0(media)} veic/min`;
+  SVG("rect",{x:f.iw-8.2*lbl.length,y:ym+4,width:8.2*lbl.length+6,height:15,rx:4,fill:"#0a1018",opacity:.92},f.g);
+  const t=SVG("text",{x:f.iw-3,y:ym+15,"text-anchor":"end","font-size":10,fill:C.warn},f.g);t.textContent=lbl;
+}
+
+/* ---------- Tipos ---------- */
+function tipos(rows){
+  const host=document.getElementById("cTipos");
+  const cores={carro:"#38bdf8",caminhao:"#f59e0b",onibus:"#a78bfa",moto:"#94a3b8"};
+  const nomes={carro:"Carro",caminhao:"Caminhão",onibus:"Ônibus",moto:"Moto"};
+  const ordem=["carro","caminhao","onibus","moto"];
+  const n=rows.length||1;
+  let html="";
+  ordem.forEach(k=>{
+    const c=rows.filter(r=>r.tipo===k).length, p=c/n*100;
+    html+=`<div style="margin-bottom:11px">
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px">
+        <span style="color:var(--mut)"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${cores[k]};margin-right:7px"></i>${nomes[k]}</span>
+        <span style="font-variant-numeric:tabular-nums"><b>${c}</b> <span style="color:var(--dim)">· ${nf1(p)}%</span></span>
+      </div>
+      <div style="height:7px;background:#0d1724;border-radius:4px;overflow:hidden">
+        <div style="height:100%;width:${p}%;background:${cores[k]};border-radius:4px;transition:width .3s"></div>
+      </div></div>`;
+  });
+  html+=`<div style="margin-top:14px;padding-top:11px;border-top:1px solid var(--line);font-size:11.8px;color:var(--mut);line-height:1.55">
+    Veículos pesados (caminhão + ônibus): <b style="color:var(--txt)">${rows.filter(r=>r.tipo==="caminhao"||r.tipo==="onibus").length}</b>
+    (${nf1(rows.filter(r=>r.tipo==="caminhao"||r.tipo==="onibus").length/n*100)}% da amostra)</div>`;
+  host.innerHTML=html;
+}
+function empty(f){
+  const t=SVG("text",{x:f.iw/2,y:f.ih/2,"text-anchor":"middle","font-size":13,fill:C.axis},f.g);
+  t.textContent="Sem registros para este filtro";
+}
+
+/* ---------- Comparativo ---------- */
+function comparativo(){
+  const s=stats(DATA);
+  const fluxo=s.n/s.dur*60;
+  const row=(lab,b,v,st)=>{
+    const cls=st===1?"st-ok":st===0?"st-bad":"st-mid", txt=st===1?"Confere":st===0?"Divergente":"Próximo";
+    const ic=st===1?"✓":st===0?"✕":"≈";
+    return `<tr><td>${lab}</td><td>${b}</td><td>${v}</td>
+      <td style="text-align:right"><span class="st ${cls}">${ic} ${txt}</span></td></tr>`;
+  };
+  document.getElementById("cmp").innerHTML=
+    `<thead><tr><th>Indicador</th><th>Base de registros</th><th>Painel do vídeo</th><th></th></tr></thead><tbody>`+
+    row("Total contados",nf0(s.n),nf0(VIDEO.total),1)+
+    row("Carro / Moto / Ônibus / Caminhão",`${DATA.filter(r=>r.tipo==="carro").length} / 0 / ${DATA.filter(r=>r.tipo==="onibus").length} / ${DATA.filter(r=>r.tipo==="caminhao").length}`,
+        `${VIDEO.carro} / ${VIDEO.moto} / ${VIDEO.onibus} / ${VIDEO.caminhao}`,1)+
+    row("Aproximando / Afastando",`${s.aprox} / ${s.afast}`,`${VIDEO.aprox} / ${VIDEO.afast}`,1)+
+    row("Fluxo (veic/min)",nf1(fluxo),nf1(VIDEO.fluxo),2)+
+    row("Velocidade média (km/h)",nf1(s.media),nf1(VIDEO.media),0)+
+    row("Velocidade máxima (km/h)",nf1(s.max),nf1(VIDEO.max),0)+
+    row("Alertas de excesso",nf0(s.exc),nf0(VIDEO.alertas),0)+
+    `</tbody>`;
+}
+
+/* ---------- Tabela ---------- */
+function tabela(rows){
+  const tb=document.querySelector("#tbl tbody");
+  tb.innerHTML=rows.map(r=>`<tr>
+    <td><b>${r.id}</b></td>
+    <td><span class="pill p-${r.tipo}">${r.tipo==="caminhao"?"Caminhão":r.tipo==="onibus"?"Ônibus":r.tipo==="carro"?"Carro":"Moto"}</span></td>
+    <td><span class="dot" style="background:${r.sentido==="aproximando"?C.aprox:C.afast}"></span>${r.sentido==="aproximando"?"Aproximando":"Afastando"}</td>
+    <td>${nf1(r.tempo_s)}</td>
+    <td style="color:var(--dim)">${r.frame}</td>
+    <td style="font-weight:600">${nf1(r.velocidade_kmh)}</td>
+    <td><span class="pill ${r.excesso_velocidade?"p-exc":"p-ok"}">${r.excesso_velocidade?"Excesso":"Normal"}</span></td>
+  </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--dim);padding:26px">Nenhum registro com esses filtros.</td></tr>`;
+  document.querySelectorAll("#tbl thead th").forEach(th=>{
+    const ar=th.querySelector(".ar");
+    ar.textContent = th.dataset.k===state.k ? (state.dir===1?"▲":"▼") : "";
+  });
+}
+
+function render(){
+  const rows=filtrado();
+  kpis(rows); scatter(rows); hist(rows); cumulative(rows); fluxo(rows); tipos(rows); tabela(rows);
+}
+
+document.getElementById("fTipo").onchange=e=>{state.tipo=e.target.value;render();};
+document.getElementById("fSentido").onchange=e=>{state.sentido=e.target.value;render();};
+document.getElementById("fAlerta").onchange=e=>{state.alerta=e.target.value;render();};
+document.getElementById("fBusca").oninput=e=>{state.busca=e.target.value.trim();render();};
+document.getElementById("fReset").onclick=()=>{
+  state.tipo="todos";state.sentido="todos";state.alerta="todos";state.busca="";
+  ["fTipo","fSentido","fAlerta"].forEach(id=>document.getElementById(id).value="todos");
+  document.getElementById("fBusca").value="";render();
+};
+
+/* ---------- Vídeo: garante autoplay em loop e mostra aviso se o arquivo faltar ---------- */
+(function(){
+  const v=document.getElementById("videoMonitor"), erro=document.getElementById("videoErro");
+  const src=v.querySelector("source");
+  v.muted=true;
+  const tocar=()=>{const p=v.play(); if(p&&p.catch) p.catch(()=>{});};
+  const falhou=()=>{v.style.display="none"; erro.style.display="block";};
+  src.addEventListener("error",falhou);
+  v.addEventListener("error",falhou);
+  v.addEventListener("canplay",tocar,{once:true});
+  v.addEventListener("ended",()=>{v.currentTime=0;tocar();});
+  tocar();
+})();
+document.querySelectorAll("#tbl thead th").forEach(th=>{
+  th.onclick=()=>{const k=th.dataset.k;
+    if(state.k===k) state.dir*=-1; else {state.k=k;state.dir=1;}
+    render();};
+});
+
+comparativo();
+render();
+</script>
+</body>
+</html>
